@@ -61,13 +61,13 @@
     "ky": "^1.14.0"
   },
   "devDependencies": {
+    "@changesets/cli": "2.31.1",
     "@types/node": "24.13.3",
     "ky": "1.14.3",
     "tsup": "8.5.1",
     "typescript": "5.9.3",
     "vitest": "4.1.10",
-    "@changesets/cli": "2.31.1",
     "yaml": "2.8.2"
   },
-  "packageManager": "pnpm@10.17.1"
+  "packageManager": "pnpm@12.25.1"
 }
