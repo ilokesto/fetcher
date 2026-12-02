@@ -18,6 +18,16 @@ function documentation(text) {
   return blocks;
 }
 
+function assertDeclarationDocs(sources, declaration) {
+  const expected = sources.flatMap(documentation);
+  const shipped = new Set(documentation(declaration));
+
+  assert.ok(expected.length > 0);
+  for (const block of expected) {
+    assert.ok(shipped.has(block), `Declaration documentation was dropped: ${block}`);
+  }
+}
+
 test('tsup declarations: public source JSDoc -> retains shipped function and type-field documentation', async () => {
   const files = [
     'src/core/createFetcher.ts',
@@ -29,12 +39,23 @@ test('tsup declarations: public source JSDoc -> retains shipped function and typ
   ];
   const source = await Promise.all(files.map(file => readFile(path.join(repository, file), 'utf8')));
   const declaration = await readFile(path.join(repository, 'dist/core.d.ts'), 'utf8');
-  const expected = source.flatMap(documentation);
 
-  const shipped = new Set(documentation(declaration));
+  assertDeclarationDocs(source, declaration);
+});
 
-  assert.ok(expected.length > 0);
-  for (const block of expected) {
-    assert.ok(shipped.has(block), `Declaration documentation was dropped: ${block}`);
-  }
+test('tsup declarations: a retained block missing its example -> rejects partial documentation', () => {
+  const source = `
+/**
+ * @description Creates a client.
+ * @example createClient()
+ */
+export function createClient(): void {}
+`;
+  const declaration = source.replace('() {}', '();');
+
+  assert.doesNotThrow(() => assertDeclarationDocs([source], declaration));
+  assert.throws(
+    () => assertDeclarationDocs([source], declaration.replace(' * @example createClient()\n', '')),
+    /Declaration documentation was dropped:.*@example createClient/,
+  );
 });

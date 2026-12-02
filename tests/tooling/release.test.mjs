@@ -90,13 +90,12 @@ async function releaseFixture(t) {
   const run = { ...runFixture().run, head_sha: head, run_attempt: 1 };
   const artifact = { ...runFixture().artifact, name: `verified-package-${head}`,
     workflow_run: { id: run.id, head_sha: head }, digest: `sha256:${hash(bytes)}` };
-  const state = { main: head, published: false, mainReads: 0, advance: false, tag: null, artifact, calls: [] };
+  const state = { published: false, mainReads: 0, advance: false, tag: null, artifact };
   const github = async endpoint => {
-    state.calls.push(endpoint);
     if (endpoint === `repos/${repository}`) return { full_name: repository, default_branch: 'main' };
     if (endpoint.endsWith('/git/ref/heads/main')) {
       state.mainReads++;
-      return { object: { sha: state.advance && state.mainReads > 1 ? 'b'.repeat(40) : state.main } };
+      return { object: { sha: state.advance && state.mainReads > 1 ? 'b'.repeat(40) : head } };
     }
     if (endpoint.endsWith('/actions/workflows/ci.yml')) return runFixture().workflow;
     if (endpoint.includes('/actions/workflows/7/runs?')) return { workflow_runs: [run] };
@@ -107,7 +106,7 @@ async function releaseFixture(t) {
   };
   const registry = async () => ({ published: state.published,
     metadata: { name: manifest.name, version: manifest.version, dist: { integrity: 'sha512-Zml4dHVyZQ==' } } });
-  return { root, head, state, options: { root, sha: head, github, registry, downloadArtifact: async () => bytes } };
+  return { packed, artifacts, state, options: { root, sha: head, github, registry, downloadArtifact: async () => bytes } };
 }
 
 test('release verification: real pack and exact downloaded artifact -> read-only eligibility', async t => {
@@ -146,11 +145,8 @@ test('release verification: wrong tag or artifact digest -> rejected after real 
 });
 
 test('packRelease: real pack gzip header is cross-host stable and matches saved bytes and hash', async t => {
-  const fixture = await releaseFixture(t);
-  const temporary = await mkdtemp(path.join(os.tmpdir(), 'fetcher-pack-header-'));
-  t.after(() => rm(temporary, { recursive: true, force: true }));
-  const packed = await packRelease(fixture.root, temporary);
-  const saved = await readFile(path.join(temporary, packed.file));
+  const { packed, artifacts } = await releaseFixture(t);
+  const saved = await readFile(path.join(artifacts, packed.file));
   assert.equal(packed.bytes[0], 0x1f, 'PACK_NOT_GZIP');
   assert.equal(packed.bytes[1], 0x8b, 'PACK_NOT_GZIP');
   assert.equal(packed.bytes.subarray(0, 10).toString('hex'), '1f8b0800000000000003', 'PACK_GZIP_OS_BYTE');
